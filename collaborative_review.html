@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predella · Sala de revisão</title>
+<style>
+  :root {
+    color-scheme:dark;
+    --bg:#141413;
+    --panel:#1c1c1a;
+    --raised:#252523;
+    --edge:#373631;
+    --text:#f5f1e9;
+    --muted:#b3ada1;
+    --accent:#ffb58a;
+    --accent-ink:#2e190e;
+    --accent-well:#3c2b22;
+    --mono:ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font:14px/1.45 "Segoe UI",system-ui,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); }
+  h1,h2,h3,p { margin:0; }
+  button,input,textarea,select { font:inherit; color:inherit; }
+  button,textarea,select,input:not([type="range"]) {
+    border:1px solid var(--edge); border-radius:8px; background:var(--raised); padding:8px 12px;
+  }
+  button { cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  @media (hover:hover) {
+    button:not(:disabled):hover { background:#34332e; }
+    button.primary:not(:disabled):hover { background:#ffc8a7; }
+  }
+  button:not(:disabled):active { filter:brightness(.88); }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:transparent; font-weight:700; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  svg { display:block; flex:none; }
+  #entry { min-height:100svh; display:grid; place-items:center; padding:20px; }
+  #entry form { width:min(100%,390px); padding:30px; border:1px solid var(--edge); border-radius:16px; background:#1c1c1a; color:#f5f1e9; display:grid; gap:14px; }
+  #entry h1 { color:#f5f1e9; font-size:1.65rem; letter-spacing:-.035em; }
+  #entry label { color:#f5f1e9; }
+  #joinStatus { color:var(--muted); }
+  #joinStatus:empty { display:none; }
+  #room { display:grid; grid-template-rows:auto minmax(0,1fr); height:100svh; }
+  .room-header { display:flex; justify-content:space-between; align-items:center; gap:16px; min-height:66px; padding:12px 24px; border-bottom:1px solid var(--edge); }
+  .brand { display:flex; align-items:center; gap:12px; min-width:0; }
+  .brand-mark { color:var(--accent); }
+  .brand h1 { display:flex; align-items:center; gap:8px; font-size:1.25rem; letter-spacing:-.035em; }
+  .room-label { color:var(--muted); border-inline-start:1px solid var(--edge); padding-inline-start:12px; }
+  .connection { display:flex; align-items:center; gap:8px; min-width:0; padding:5px 10px; border:1px solid var(--edge); border-radius:20px; color:var(--muted); }
+  .connection::before { content:""; width:7px; height:7px; flex:none; border-radius:50%; background:var(--accent); }
+  .connection[data-connected]::before { background:#9bcc9e; }
+  #connection { overflow-wrap:anywhere; }
+  .workspace { display:grid; grid-template-columns:minmax(0,1fr) clamp(320px,29vw,440px); gap:18px; min-height:0; padding:18px 24px 22px; }
+  .player,.comments { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--edge); border-radius:15px; }
+  .player-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; min-width:0; padding:13px 16px; }
+  .player-heading h2,.comments h2 { font-size:1.08rem; letter-spacing:-.018em; }
+  .video-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:11px var(--mono); color:var(--muted); }
+  .video-frame { position:relative; flex:1; min-height:0; display:flex; background:#080808; }
+  video { display:block; width:100%; height:100%; min-height:0; object-fit:contain; }
+  #annotationCanvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; touch-action:none; }
+  #annotationText { position:absolute; z-index:2; width:min(240px,60%); padding:5px 8px; border-color:var(--accent); background:#1c1c1a; }
+  .transport { background:#171715; border-top:1px solid var(--edge); padding:11px 16px 10px; }
+  .seek { appearance:none; display:block; background:transparent; border:0; width:100%; height:16px; margin:0; cursor:pointer; }
+  .seek::-webkit-slider-runnable-track { height:4px; border-radius:4px; background:linear-gradient(to right,var(--accent) var(--played,0%),#504d46 var(--played,0%)); }
+  .seek::-webkit-slider-thumb { appearance:none; width:12px; height:12px; margin-top:-4px; border-radius:50%; background:var(--accent); }
+  .seek::-moz-range-track { height:4px; border-radius:4px; background:#504d46; }
+  .seek::-moz-range-progress { height:4px; background:var(--accent); }
+  .seek::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--accent); }
+  .timeline-markers { position:relative; height:22px; margin-inline:6px; pointer-events:none; }
+  .timeline-marker { position:absolute; top:var(--marker-top,0); transform:translateX(-50%); display:grid; place-items:center; width:14px; height:11px; padding:0; border:0; background:transparent; pointer-events:auto; }
+  .timeline-marker::before { content:""; width:5px; height:7px; border-radius:2px; background:#ce9578; }
+  .timeline-marker:focus-visible { z-index:1; }
+  .timeline-marker[aria-current="true"]::before,.timeline-marker:hover::before,.timeline-marker:focus-visible::before { background:var(--accent); }
+  .controls { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-top:2px; }
+  .icon-button,.skip-button,.tool-group button { display:inline-grid; place-items:center; min-width:36px; height:36px; padding:0; background:transparent; border-color:transparent; color:var(--muted); }
+  .controls svg,.edit-toolbar svg { width:17px; height:17px; }
+  #play { width:40px; height:36px; padding:0; display:grid; place-items:center; }
+  #play svg { width:19px; height:19px; }
+  #play[data-playing] .play-icon,#play:not([data-playing]) .pause-icon { display:none; }
+  .skip-button { font:12px var(--mono); }
+  #clock,.stamp,.time-pill,#annotationSizeValue { font:12px var(--mono); font-variant-numeric:tabular-nums; }
+  #clock { display:flex; gap:7px; align-items:center; margin-inline:4px; white-space:nowrap; }
+  .clock-total,.clock-divider { color:var(--muted); }
+  #mute { margin-inline-start:auto; }
+  #mute[aria-pressed="true"] { color:var(--accent); }
+  #unlock { color:#f5f1e9; background:#252523; font-size:.82rem; }
+  #unlock:hover { background:#34332e; }
+  .edit-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 14px; border-top:1px solid var(--edge); border-radius:0 0 14px 14px; }
+  .toolbar-title { font-size:.8rem; color:var(--muted); font-weight:600; margin-inline:2px 0; }
+  .tool-group { display:flex; align-items:center; flex-wrap:wrap; gap:2px; min-width:0; }
+  .tool-group + .tool-group { border-inline-start:1px solid var(--edge); padding-inline-start:9px; }
+  .tool-group button[aria-pressed="true"] { color:var(--accent); background:var(--accent-well); border-color:#694832; }
+  .tool-group label { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:.8rem; }
+  .tool-style { gap:9px; }
+  .tool-group input[type="color"] { width:33px; height:32px; padding:5px; cursor:pointer; }
+  .tool-group input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
+  .tool-group input[type="color"]::-webkit-color-swatch { border:0; border-radius:3px; }
+  .tool-group input[type="color"]::-moz-color-swatch { border:0; border-radius:3px; }
+  .tool-group input[type="range"] { width:58px; margin:0; accent-color:var(--accent); cursor:pointer; }
+  #annotationSizeValue { min-width:2ch; }
+  #stampChoice { padding:4px 6px; }
+  #exportFrame { display:flex; gap:7px; padding-inline:8px; font-size:.8rem; white-space:nowrap; }
+  .comments-heading { display:flex; align-items:center; gap:9px; padding:13px 16px; border-bottom:1px solid var(--edge); }
+  .note-count { color:var(--muted); font:11px var(--mono); border:1px solid var(--edge); border-radius:20px; padding:3px 7px; }
+  #copy { margin-inline-start:auto; }
+  #notes { min-height:0; flex:1; overflow:auto; padding:2px 16px; scrollbar-width:thin; scrollbar-color:#59564f transparent; overflow-wrap:anywhere; }
+  .empty-notes { color:var(--muted); padding-block:22px; }
+  .note { display:grid; grid-template-columns:30px minmax(0,1fr); column-gap:10px; padding:12px 0; border-bottom:1px solid var(--edge); }
+  .note:last-child { border-bottom:0; }
+  .note-avatar { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:#37322c; color:#f5d4be; font-size:.72rem; font-weight:700; }
+  .note-main { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; column-gap:12px; min-width:0; }
+  .note-meta { grid-column:1; display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; min-height:24px; }
+  .note-author { font-size:.93rem; }
+  .note-category,.note-edited { color:var(--muted); font-size:.77rem; }
+  .note-edited { grid-column:1; margin-top:5px; }
+  .note-content { display:contents; }
+  .note-content p { grid-column:1; white-space:pre-wrap; margin-top:3px; }
+  .note-footer { grid-column:1; display:flex; align-items:center; gap:6px; margin-top:7px; }
+  .stamp,.time-pill { color:var(--accent); background:var(--accent-well); border:1px solid transparent; border-radius:6px; white-space:nowrap; padding:4px 7px; }
+  .stamp[aria-current="true"] { border-color:var(--accent); }
+  .thumb { grid-column:2; grid-row:1 / span 3; align-self:center; overflow:hidden; width:94px; padding:0; background:#080808; border-radius:6px; }
+  .thumb img { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; }
+  .small-action { min-height:27px; padding:3px 7px; font-size:.78rem; background:transparent; border-color:transparent; color:var(--muted); }
+  .compose { padding:15px 16px 16px; border-top:1px solid var(--edge); display:grid; gap:9px; border-radius:0 0 14px 14px; background:#20201e; }
+  .compose-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .compose-heading h3 { font-size:.9rem; }
+  .compose-fields,.note-actions,.row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  .compose-fields select { width:100%; font-size:.87rem; padding:6px 9px; }
+  .compose textarea { display:block; width:100%; resize:vertical; min-height:72px; height:76px; max-height:32svh; background:#171715; }
+  .compose textarea::placeholder { color:var(--muted); }
+  .note-actions { justify-content:flex-end; }
+  .note-actions button { font-size:.85rem; }
+  #useCurrentFrame { font-size:.77rem; padding:4px 7px; }
+  #deleteNote,#confirmDelete { color:#ffc0b9; }
+  .notice { color:var(--muted); font-size:.82rem; }
+  .notice:empty { display:none; }
+  #status { padding:0 16px 10px; }
+  dialog { max-width:min(380px,90vw); border:1px solid var(--edge); border-radius:14px; background:var(--panel); color:var(--text); padding:20px; }
+  dialog::backdrop { background:#000b; }
+  dialog form { margin-top:16px; }
+  #frameDialog { width:min(640px,90vw); max-width:90vw; }
+  #frameDialog img { display:block; width:100%; margin-top:12px; }
+  .player:fullscreen,.player[data-expanded] { border:0; border-radius:0; }
+  .player[data-expanded] { position:fixed; inset:0; z-index:5; }
+  body:has(.player[data-expanded]) { overflow:hidden; }
+  @media (max-width:1000px) {
+    .workspace { padding:12px 16px 16px; gap:12px; }
+    .tool-group + .tool-group { border-inline-start:0; padding-inline-start:0; }
+  }
+  @media (max-width:760px) {
+    #room { height:auto; }
+    .room-header { min-height:60px; padding:10px 12px; }
+    .room-label { display:none; }
+    .workspace { grid-template-columns:minmax(0,1fr); padding:10px; }
+    .video-frame { flex:auto; aspect-ratio:16/9; }
+    .player:is(:fullscreen,[data-expanded]) .video-frame { flex:1; aspect-ratio:auto; }
+    .comments { min-height:340px; }
+    #notes { max-height:45svh; }
+    .icon-button,.tool-group button,.skip-button { min-width:40px; }
+  }
+</style>
+<main id="entry">
+  <form id="joinForm">
+    <h1>Revisão do Predella</h1>
+    <label for="name">Seu nome</label>
+    <input id="name" required maxlength="60" autocomplete="name" autofocus>
+    <button class="primary">Entrar na sala</button>
+    <small id="joinStatus" role="status"></small>
+  </form>
+</main>
+<div id="room" hidden>
+  <header class="room-header">
+    <div class="brand">
+      <h1><svg class="brand-mark" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg>Predella</h1>
+      <span class="room-label">Sala de revisão</span>
+    </div>
+    <div class="connection"><small id="connection" role="status"></small></div>
+  </header>
+  <main class="workspace">
+    <section id="reviewPlayer" class="player" aria-labelledby="playerTitle">
+      <div class="player-heading"><h2 id="playerTitle">Prévia do vídeo</h2><span id="videoName" class="video-name"></span></div>
+      <div id="videoFrame" class="video-frame">
+        <video id="video" preload="metadata" playsinline></video>
+        <canvas id="annotationCanvas" aria-label="Desenhos sobre o quadro do vídeo"></canvas>
+        <input id="annotationText" type="text" aria-label="Texto da anotação" placeholder="Digite e pressione Enter" hidden>
+      </div>
+      <div class="transport">
+      <input id="seek" class="seek" type="range" min="0" max="0" step="0.01" value="0" aria-label="Posição do vídeo">
+      <div id="timelineMarkers" class="timeline-markers" role="group" aria-label="Pontos com comentários"></div>
+      <div class="controls">
+        <button id="play" class="primary" aria-label="Reproduzir" title="Reproduzir">
+          <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></svg>
+          <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
+        </button>
+        <button id="back" class="skip-button" aria-label="Voltar dois segundos" title="Voltar 2 segundos">−2 s</button>
+        <button id="forward" class="skip-button" aria-label="Avançar dois segundos" title="Avançar 2 segundos">+2 s</button>
+        <div id="clock" aria-label="Tempo de reprodução"><span id="elapsed">00:00</span><span class="clock-divider">/</span><span id="duration" class="clock-total">00:00</span></div>
+        <button id="mute" class="icon-button" aria-label="Silenciar áudio" title="Silenciar áudio" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-volume2 lucide-volume-2" aria-hidden="true" focusable="false"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"></path><path d="M16 9a5 5 0 0 1 0 6"></path><path d="M19.364 18.364a9 9 0 0 0 0-12.728"></path></svg></button>
+        <button id="fullscreen" class="icon-button" aria-label="Tela cheia" title="Tela cheia"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M21 8V5a2 2 0 0 0-2-2h-3"></path><path d="M3 16v3a2 2 0 0 0 2 2h3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg></button>
+        <button id="unlock" hidden>Ativar reprodução neste navegador</button>
+      </div>
+      </div>
+      <div id="editToolbar" class="edit-toolbar" role="group" aria-labelledby="toolbarTitle">
+        <h3 id="toolbarTitle" class="toolbar-title">Anotar quadro</h3>
+        <div class="tool-group" role="group" aria-label="Desenhar">
+        <button type="button" data-tool="cursor" aria-pressed="true" aria-label="Selecionar" title="Selecionar"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mouse-pointer2 lucide-mouse-pointer-2" aria-hidden="true" focusable="false"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"></path></svg></button>
+        <button type="button" data-tool="pen" aria-pressed="false" aria-label="Caneta" title="Caneta"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pencil" aria-hidden="true" focusable="false"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></svg></button>
+        <button type="button" data-tool="text" aria-pressed="false" aria-label="Texto" title="Texto"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-type" aria-hidden="true" focusable="false"><path d="M12 4v16"></path><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"></path><path d="M9 20h6"></path></svg></button>
+        <button type="button" data-tool="rectangle" aria-pressed="false" aria-label="Retângulo" title="Retângulo"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-square" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"></rect></svg></button>
+        <button type="button" data-tool="circle" aria-pressed="false" aria-label="Círculo" title="Círculo"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle></svg></button>
+        <button type="button" data-tool="arrow" aria-pressed="false" aria-label="Seta" title="Seta"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right" aria-hidden="true" focusable="false"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></button>
+        <button type="button" data-tool="line" aria-pressed="false" aria-label="Linha" title="Linha"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-slash" aria-hidden="true" focusable="false"><path d="M22 2 2 22"></path></svg></button>
+        <button type="button" data-tool="stamp" aria-pressed="false" aria-label="Carimbo" title="Carimbo"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-stamp" aria-hidden="true" focusable="false"><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"></path><path d="M20 15.5a2.5 2.5 0 0 0-2.5-2.5h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1z"></path><path d="M5 22h14"></path></svg></button>
+        <select id="stampChoice" aria-label="Carimbo" hidden><option>✓</option><option>✕</option><option>!</option><option>★</option></select>
+        <button type="button" data-tool="eraser" aria-pressed="false" aria-label="Borracha" title="Borracha"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-eraser" aria-hidden="true" focusable="false"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"></path><path d="m5.082 11.09 8.828 8.828"></path></svg></button>
+        </div>
+        <div class="tool-group tool-style" role="group" aria-label="Traço">
+        <label title="Cor do traço"><input id="annotationColor" type="color" value="#ffb58a" aria-label="Cor do traço"></label>
+        <label title="Espessura do traço"><input id="annotationSize" type="range" min="1" max="20" value="4" aria-label="Espessura do traço"><output id="annotationSizeValue">4</output></label>
+        </div>
+        <div class="tool-group" role="group" aria-label="Histórico">
+        <button type="button" id="undoAnnotation" aria-label="Desfazer" title="Desfazer" disabled><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-undo2 lucide-undo-2" aria-hidden="true" focusable="false"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path></svg></button>
+        <button type="button" id="redoAnnotation" aria-label="Refazer" title="Refazer" disabled><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-redo2 lucide-redo-2" aria-hidden="true" focusable="false"><path d="m15 14 5-5-5-5"></path><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"></path></svg></button>
+        <button type="button" id="clearAnnotation" aria-label="Limpar anotações" title="Limpar"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash2 lucide-trash-2" aria-hidden="true" focusable="false"><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>
+        <button type="button" id="exportFrame" aria-label="Baixar quadro anotado" title="Baixar quadro anotado"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download" aria-hidden="true" focusable="false"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg><span>Baixar quadro</span></button>
+        </div>
+      </div>
+      <p id="status" class="notice" role="status"></p>
+    </section>
+    <aside class="comments" aria-labelledby="commentsTitle">
+      <div class="comments-heading">
+        <h2 id="commentsTitle">Comentários</h2>
+        <span id="noteCount" class="note-count">0</span>
+        <button id="copy" class="icon-button" type="button" aria-label="Copiar comentários" title="Copiar comentários">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+        </button>
+      </div>
+      <div id="notes"><p class="empty-notes">Carregando comentários…</p></div>
+      <form id="noteForm" class="compose">
+        <div class="compose-heading">
+          <h3 id="composeTitle">Novo comentário</h3>
+          <span id="markedTime" class="time-pill">00:00.0</span>
+          <button id="previewFrame" class="time-pill" type="button" hidden></button>
+        </div>
+        <textarea id="comment" required maxlength="3000" placeholder="O que precisa ser ajustado?" aria-label="Comentário"></textarea>
+        <div class="compose-fields">
+          <select id="category" aria-label="Categoria">
+              <option>Edição/Corte</option><option>Imagem/Cutout</option><option>Voz/Pronúncia</option>
+              <option>SFX/Música</option><option>Legenda</option><option>Storytelling</option>
+            </select>
+        </div>
+        <div class="note-actions">
+          <button id="useCurrentFrame" class="small-action" type="button" hidden>Usar quadro atual</button>
+          <button id="deleteNote" class="small-action" type="button" hidden>Apagar</button>
+          <button id="cancel" class="small-action" type="button" hidden>Cancelar</button>
+          <button id="saveNote" type="submit" class="primary">Comentar</button>
+        </div>
+        <p id="noteStatus" class="notice" role="status"></p>
+      </form>
+    </aside>
+  </main>
+</div>
+<dialog id="frameDialog" aria-labelledby="frameTitle">
+  <h2 id="frameTitle">Quadro do comentário</h2>
+  <div id="framePreview"></div>
+  <form method="dialog"><button autofocus>Fechar</button></form>
+</dialog>
+<dialog id="deleteDialog" aria-labelledby="deleteTitle">
+  <h2 id="deleteTitle">Apagar este comentário?</h2>
+  <p>Ele será removido para todos na sala.</p>
+  <form method="dialog" class="row">
+    <button id="cancelDelete" value="cancel" autofocus>Cancelar</button>
+    <button id="confirmDelete" type="button">Apagar comentário</button>
+  </form>
+  <p id="deleteStatus" class="notice" role="status"></p>
+</dialog>
+<script>
+  const $ = id => document.getElementById(id);
+  const video = $('video');
+  const seek = $('seek');
+  const markerLane = $('timelineMarkers');
+  new ResizeObserver(positionMarkers).observe(markerLane);
+  function paintProgress() {
+    const duration = Number(seek.max);
+    seek.style.setProperty('--played', duration > 0 ? (100 * Number(seek.value) / duration) + '%' : '0%');
+  }
+  seek.addEventListener('input', paintProgress);
+  const comment = $('comment');
+  const annotationCanvas = $('annotationCanvas');
+  const annotationContext = annotationCanvas.getContext('2d');
+  let revision = '';
+  let playback;
+  let clockOffset = 0;
+  let notes;
+  let selectedNoteId;
+  let videoName = '';
+  let editing;
+  let draftFrame;
+  let dragging = false;
+  let pendingPlayback = false;
+  let activeTool = 'cursor';
+  let strokeStart;
+  let strokeSnapshot;
+  let drawing = false;
+  let annotationHistory = [];
+  let annotationHistoryStep = -1;
+
+  function resizeAnnotationCanvas() {
+    const box = video.getBoundingClientRect();
+    if (!video.videoWidth || !box.width || !box.height) return;
+    const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
+    const rect = {width: video.videoWidth * scale, height: video.videoHeight * scale};
+    const left = (box.width - rect.width) / 2;
+    const top = (box.height - rect.height) / 2;
+    Object.assign(annotationCanvas.style, {left: `${left}px`, top: `${top}px`, width: `${rect.width}px`, height: `${rect.height}px`});
+    if (!rect.width || !rect.height) return;
+    const previous = document.createElement('canvas');
+    previous.width = annotationCanvas.width;
+    previous.height = annotationCanvas.height;
+    if (previous.width && previous.height) previous.getContext('2d').drawImage(annotationCanvas, 0, 0);
+    const ratio = window.devicePixelRatio || 1;
+    annotationCanvas.width = Math.round(rect.width * ratio);
+    annotationCanvas.height = Math.round(rect.height * ratio);
+    annotationContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    annotationContext.lineCap = 'round';
+    annotationContext.lineJoin = 'round';
+    annotationContext.clearRect(0, 0, rect.width, rect.height);
+    if (previous.width && previous.height) annotationContext.drawImage(previous, 0, 0, rect.width, rect.height);
+    if (annotationHistoryStep < 0) saveAnnotationState();
+  }
+  new ResizeObserver(resizeAnnotationCanvas).observe($('videoFrame'));
+  window.addEventListener('resize', resizeAnnotationCanvas);
+
+  function saveAnnotationState() {
+    const next = annotationHistory.slice(0, annotationHistoryStep + 1);
+    next.push(annotationCanvas.toDataURL('image/png'));
+    annotationHistory = next.slice(-31);
+    annotationHistoryStep = annotationHistory.length - 1;
+    updateHistoryButtons();
+  }
+  function updateHistoryButtons() {
+    $('undoAnnotation').disabled = annotationHistoryStep <= 0;
+    $('redoAnnotation').disabled = annotationHistoryStep >= annotationHistory.length - 1;
+  }
+  function restoreAnnotationState(step) {
+    if (step < 0 || step >= annotationHistory.length) return;
+    annotationHistoryStep = step;
+    updateHistoryButtons();
+    const image = new Image();
+    image.onload = () => {
+      if (annotationHistoryStep !== step || annotationHistory[step] !== image.src) return;
+      const rect = annotationCanvas.getBoundingClientRect();
+      annotationContext.clearRect(0, 0, rect.width, rect.height);
+      annotationContext.drawImage(image, 0, 0, rect.width, rect.height);
+    };
+    image.src = annotationHistory[step];
+  }
+  function setAnnotationTool(tool) {
+    activeTool = tool;
+    $('editToolbar').querySelectorAll('[data-tool]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
+    });
+    annotationCanvas.style.pointerEvents = tool === 'cursor' ? 'none' : 'auto';
+    annotationCanvas.style.cursor = tool === 'text' ? 'text' : tool === 'cursor' ? 'default' : 'crosshair';
+    $('stampChoice').hidden = tool !== 'stamp';
+  }
+  $('editToolbar').querySelectorAll('[data-tool]').forEach(button => {
+    button.onclick = () => setAnnotationTool(button.dataset.tool);
+  });
+  $('annotationSize').oninput = event => { $('annotationSizeValue').value = event.target.value; };
+
+  function annotationPosition(event) {
+    const rect = annotationCanvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+  function drawArrow(from, to, size) {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const head = Math.max(10, size * 4);
+    annotationContext.beginPath();
+    annotationContext.moveTo(from.x, from.y);
+    annotationContext.lineTo(to.x, to.y);
+    annotationContext.lineTo(to.x - head * Math.cos(angle - Math.PI / 6), to.y - head * Math.sin(angle - Math.PI / 6));
+    annotationContext.moveTo(to.x, to.y);
+    annotationContext.lineTo(to.x - head * Math.cos(angle + Math.PI / 6), to.y - head * Math.sin(angle + Math.PI / 6));
+    annotationContext.stroke();
+  }
+  annotationCanvas.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || activeTool === 'cursor' || activeTool === 'text') return;
+    event.preventDefault();
+    annotationCanvas.setPointerCapture(event.pointerId);
+    const point = annotationPosition(event);
+    const color = $('annotationColor').value;
+    const size = Number($('annotationSize').value);
+    annotationContext.strokeStyle = color;
+    annotationContext.fillStyle = color;
+    annotationContext.lineWidth = size;
+    if (activeTool === 'stamp') {
+      annotationContext.font = `${size * 4 + 18}px system-ui`;
+      annotationContext.textAlign = 'center';
+      annotationContext.textBaseline = 'middle';
+      annotationContext.fillText($('stampChoice').value, point.x, point.y);
+      saveAnnotationState();
+      return;
+    }
+    strokeStart = point;
+    strokeSnapshot = annotationContext.getImageData(0, 0, annotationCanvas.width, annotationCanvas.height);
+    drawing = true;
+    if (activeTool === 'pen' || activeTool === 'eraser') {
+      annotationContext.globalCompositeOperation = activeTool === 'eraser' ? 'destination-out' : 'source-over';
+      annotationContext.lineWidth = activeTool === 'eraser' ? size * 5 : size;
+      annotationContext.beginPath();
+      annotationContext.moveTo(point.x, point.y);
+    }
+  };
+  annotationCanvas.onpointermove = event => {
+    if (!event.isPrimary || !drawing) return;
+    const point = annotationPosition(event);
+    const color = $('annotationColor').value;
+    const size = Number($('annotationSize').value);
+    if (activeTool === 'pen' || activeTool === 'eraser') {
+      annotationContext.lineTo(point.x, point.y);
+      annotationContext.stroke();
+      return;
+    }
+    annotationContext.putImageData(strokeSnapshot, 0, 0);
+    annotationContext.globalCompositeOperation = 'source-over';
+    annotationContext.strokeStyle = color;
+    annotationContext.lineWidth = size;
+    annotationContext.beginPath();
+    const width = point.x - strokeStart.x;
+    const height = point.y - strokeStart.y;
+    if (activeTool === 'rectangle') annotationContext.strokeRect(strokeStart.x, strokeStart.y, width, height);
+    if (activeTool === 'circle') annotationContext.arc(strokeStart.x, strokeStart.y, Math.hypot(width, height), 0, Math.PI * 2);
+    if (activeTool === 'line') { annotationContext.moveTo(strokeStart.x, strokeStart.y); annotationContext.lineTo(point.x, point.y); }
+    if (activeTool === 'arrow') drawArrow(strokeStart, point, size);
+    annotationContext.stroke();
+  };
+  annotationCanvas.onpointerup = event => {
+    if (!event.isPrimary || !drawing) return;
+    drawing = false;
+    annotationContext.globalCompositeOperation = 'source-over';
+    saveAnnotationState();
+  };
+  annotationCanvas.onpointercancel = event => {
+    if (!event.isPrimary || !drawing) return;
+    drawing = false;
+    annotationContext.globalCompositeOperation = 'source-over';
+    annotationContext.putImageData(strokeSnapshot, 0, 0);
+  };
+  annotationCanvas.onclick = event => {
+    if (activeTool !== 'text') return;
+    const point = annotationPosition(event);
+    const input = $('annotationText');
+    input.style.left = `${point.x + annotationCanvas.offsetLeft}px`;
+    input.style.top = `${point.y + annotationCanvas.offsetTop}px`;
+    input.hidden = false;
+    input.focus();
+  };
+  $('annotationText').onkeydown = event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.target.hidden = true;
+      $('editToolbar').querySelector('[data-tool="text"]').focus();
+    }
+    if (event.key !== 'Enter' || !event.target.value.trim()) return;
+    annotationContext.fillStyle = $('annotationColor').value;
+    annotationContext.font = `${Number($('annotationSize').value) * 4 + 12}px system-ui`;
+    annotationContext.textAlign = 'left';
+    annotationContext.textBaseline = 'top';
+    annotationContext.fillText(event.target.value.trim(), parseFloat(event.target.style.left) - annotationCanvas.offsetLeft, parseFloat(event.target.style.top) - annotationCanvas.offsetTop);
+    event.target.value = '';
+    event.target.hidden = true;
+    saveAnnotationState();
+  };
+  $('undoAnnotation').onclick = () => restoreAnnotationState(annotationHistoryStep - 1);
+  $('redoAnnotation').onclick = () => restoreAnnotationState(annotationHistoryStep + 1);
+  $('clearAnnotation').onclick = () => {
+    const rect = annotationCanvas.getBoundingClientRect();
+    annotationContext.clearRect(0, 0, rect.width, rect.height);
+    saveAnnotationState();
+  };
+
+
+  async function post(action, data) {
+    const response = await fetch('/api/' + action, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+    });
+    if (!response.ok) throw Error((await response.json()).error || 'Falha ao salvar.');
+  }
+  function bindForm(id, handler, status = 'status') {
+    $(id).onsubmit = async event => {
+      event.preventDefault();
+      const button = event.submitter || $(id).querySelector('button:not([type]), button[type="submit"]');
+      if (button.disabled) return;
+      const label = button.textContent;
+      const pendingLabel = {joinForm:'Entrando…', noteForm:editing ? 'Salvando…' : 'Enviando…'}[id];
+      button.disabled = true;
+      button.textContent = pendingLabel;
+      $(status).textContent = '';
+      try { await handler(); }
+      catch (error) { $(status).textContent = error.message; }
+      finally {
+        if (button.textContent === pendingLabel) button.textContent = label;
+        button.disabled = false;
+      }
+    };
+  }
+  bindForm('joinForm', async () => {
+    const name = $('name').value.trim();
+    await post('join', {name});
+    sessionStorage.setItem('reviewName', name);
+    history.replaceState(null, '', location.pathname);
+    setConnection(name + ' · Conectando…');
+    notes = undefined;
+    selectedNoteId = undefined;
+    $('entry').hidden = true;
+    $('room').hidden = false;
+    video.src = '/video';
+    poll();
+  }, 'joinStatus');
+  $('name').value = sessionStorage.getItem('reviewName') || '';
+
+  function setConnection(label, connected = false) {
+    $('connection').textContent = label;
+    $('connection').parentElement.toggleAttribute('data-connected', connected);
+  }
+  async function poll() {
+    while (true) {
+      try {
+        const response = await fetch('/api/state?since=' + revision, {cache:'no-store'});
+        if (response.status === 401) {
+          $('room').hidden = true;
+          $('entry').hidden = false;
+          $('joinStatus').textContent = 'Entre novamente para se conectar.';
+          video.removeAttribute('src');
+          video.load();
+          revision = '';
+          return;
+        }
+        if (!response.ok) throw Error('Conexão interrompida.');
+        const state = await response.json();
+        clockOffset = state.now - Date.now() / 1000;
+        revision = state.revision;
+        setConnection(sessionStorage.getItem('reviewName') + ' · Conectado', true);
+        if (state.playback) {
+          videoName = state.video;
+          $('videoName').textContent = videoName;
+          $('videoName').title = videoName;
+          playback = state.playback;
+          syncPlayer();
+          if (JSON.stringify(state.notes) !== JSON.stringify(notes)) {
+            notes = state.notes;
+            renderNotes();
+          }
+        }
+      } catch {
+        setConnection('Reconectando…');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+  }
+  function timecode(seconds, precision = 0) {
+    const scale = 10 ** precision;
+    const ticks = Math.floor((seconds || 0) * scale);
+    const minutes = Math.floor(ticks / (60 * scale));
+    const remainder = (ticks % (60 * scale) / scale).toFixed(precision);
+    return String(minutes).padStart(2, '0') + ':' + remainder.padStart(precision ? 3 + precision : 2, '0');
+  }
+  function syncPlayer(force = false) {
+    if (!playback || !Number.isFinite(video.duration) || pendingPlayback) return;
+    const elapsed = playback.paused ? 0 : Math.max(0, Date.now() / 1000 + clockOffset - playback.at);
+    const position = Math.min(video.duration, playback.position + elapsed);
+    const paused = playback.paused || position >= video.duration;
+    if (paused) { video.pause(); $('unlock').hidden = true; }
+    if (force || Math.abs(video.currentTime - position) > (paused ? 0.04 : 0.35)) video.currentTime = position;
+    if (!paused && video.paused && (force || $('unlock').hidden)) {
+      video.play().then(() => { $('unlock').hidden = true; }).catch(error => {
+        if (error.name === 'NotAllowedError') $('unlock').hidden = false;
+      });
+    }
+  }
+  async function control(position, paused) {
+    if (!Number.isFinite(video.duration) || pendingPlayback) return;
+    position = Math.max(0, Math.min(video.duration, position));
+    if (!paused && position >= video.duration) position = 0;
+    pendingPlayback = true;
+    try {
+      video.currentTime = position;
+      if (paused) video.pause();
+      else video.play().catch(() => {});
+      await post('playback', {position, paused});
+    } catch (error) {
+      $('status').textContent = error.message;
+    } finally {
+      pendingPlayback = false;
+    }
+  }
+  const isPaused = () => (playback?.paused ?? true) || video.ended;
+  $('play').onclick = () => control(video.currentTime, !isPaused());
+  $('back').onclick = () => control(video.currentTime - 2, isPaused());
+  $('forward').onclick = () => control(video.currentTime + 2, isPaused());
+  $('unlock').onclick = () => syncPlayer(true);
+  function updatePlayButton() {
+    const playing = !video.paused && !video.ended;
+    const label = playing ? 'Pausar' : 'Reproduzir';
+    $('play').toggleAttribute('data-playing', playing);
+    $('play').setAttribute('aria-label', label);
+    $('play').title = label;
+  }
+  video.onplay = video.onpause = updatePlayButton;
+  video.onloadedmetadata = () => {
+    resizeAnnotationCanvas();
+    seek.max = video.duration;
+    updateClock(video.currentTime);
+    renderMarkers();
+    syncPlayer(true);
+  };
+  $('mute').onclick = () => {
+    video.muted = !video.muted;
+    $('mute').innerHTML = video.muted ? "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-volume-x\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"></path><line x1=\"22\" x2=\"16\" y1=\"9\" y2=\"15\"></line><line x1=\"16\" x2=\"22\" y1=\"9\" y2=\"15\"></line></svg>" : "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-volume2 lucide-volume-2\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"></path><path d=\"M16 9a5 5 0 0 1 0 6\"></path><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"></path></svg>";
+    $('mute').setAttribute('aria-pressed', String(video.muted));
+    $('mute').setAttribute('aria-label', video.muted ? 'Reativar áudio' : 'Silenciar áudio');
+    $('mute').title = $('mute').getAttribute('aria-label');
+  };
+  const player = $('reviewPlayer');
+  const commentsPanel = $('commentsTitle').closest('aside');
+  function updateFullscreenButton() {
+    const expanded = document.fullscreenElement === player || player.hasAttribute('data-expanded');
+    const label = expanded ? 'Sair da tela cheia' : 'Tela cheia';
+    $('fullscreen').setAttribute('aria-label', label);
+    $('fullscreen').title = label;
+  }
+  $('fullscreen').onclick = async () => {
+    if (player.hasAttribute('data-expanded')) {
+      player.removeAttribute('data-expanded');
+      commentsPanel.inert = false;
+      updateFullscreenButton();
+      return;
+    }
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await player.requestFullscreen();
+    } catch {
+      if (!document.fullscreenElement) {
+        player.setAttribute('data-expanded', '');
+        commentsPanel.inert = true;
+        updateFullscreenButton();
+      }
+    }
+  };
+  document.addEventListener('fullscreenchange', updateFullscreenButton);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && player.hasAttribute('data-expanded')) {
+      $('fullscreen').click();
+      $('fullscreen').focus();
+    }
+  });
+  function updateClock(position) {
+    $('elapsed').textContent = timecode(position);
+    $('duration').textContent = timecode(Number.isFinite(video.duration) ? video.duration : 0);
+    if (!editing && !draftFrame) $('markedTime').textContent = timecode(position, 1);
+  }
+  video.ontimeupdate = () => {
+    if (dragging) return;
+    seek.value = video.currentTime;
+    paintProgress();
+    updateClock(video.currentTime);
+  };
+  video.onended = updatePlayButton;
+  seek.oninput = () => { dragging = true; updateClock(Number(seek.value)); };
+  seek.onchange = () => { dragging = false; control(Number(seek.value), isPaused()); };
+  setInterval(() => syncPlayer(), 1000);
+
+  function capture() {
+    if (video.readyState < 2) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = Math.round(480 * video.videoHeight / video.videoWidth);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.getContext('2d').drawImage(annotationCanvas, 0, 0, annotationCanvas.width, annotationCanvas.height, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.75);
+  }
+  $('exportFrame').onclick = () => {
+    const image = capture();
+    if (!image) {
+      $('status').textContent = 'Aguarde o vídeo carregar para exportar o quadro.';
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = image;
+    link.download = `${videoName || 'quadro'}-${timecode(video.currentTime).replace(':', '-')}.jpg`;
+    link.click();
+  };
+  function resetNote() {
+    editing = undefined;
+    draftFrame = undefined;
+    comment.value = '';
+    $('composeTitle').textContent = 'Novo comentário';
+    updateClock(video.currentTime);
+    $('markedTime').hidden = false;
+    $('previewFrame').hidden = true;
+    $('useCurrentFrame').hidden = true;
+    $('category').disabled = false;
+    $('saveNote').textContent = 'Comentar';
+    $('cancel').hidden = true;
+    $('deleteNote').hidden = true;
+  }
+  $('cancel').onclick = resetNote;
+  function currentFrame() {
+    const snapshot = capture();
+    return snapshot ? {position: video.currentTime, snapshot} : undefined;
+  }
+  function showDraftFrame() {
+    $('markedTime').hidden = Boolean(draftFrame);
+    $('previewFrame').hidden = !draftFrame;
+    if (draftFrame) $('previewFrame').textContent = 'Quadro · ' + timecode(draftFrame.position, 1);
+    else updateClock(video.currentTime);
+    $('useCurrentFrame').hidden = !draftFrame;
+  }
+  $('previewFrame').onclick = () => {
+    if (draftFrame) showFrame(draftFrame.snapshot, timecode(draftFrame.position, 1));
+  };
+  function showFrame(snapshot, timestamp) {
+    const image = new Image();
+    image.alt = 'Captura do quadro em ' + timestamp;
+    image.src = snapshot;
+    $('frameTitle').textContent = 'Quadro em ' + timestamp;
+    $('framePreview').replaceChildren(image);
+    $('frameDialog').showModal();
+  }
+  $('useCurrentFrame').onclick = () => {
+    const frame = currentFrame();
+    if (!frame) {
+      $('noteStatus').textContent = 'Aguarde o quadro carregar.';
+      return;
+    }
+    draftFrame = frame;
+    showDraftFrame();
+    $('noteStatus').textContent = 'Quadro atualizado.';
+  };
+  comment.addEventListener('input', () => {
+    if (editing) return;
+    if (!comment.value.trim()) draftFrame = undefined;
+    else if (!draftFrame) draftFrame = currentFrame();
+    showDraftFrame();
+  });
+  const deleteDialog = $('deleteDialog');
+  deleteDialog.addEventListener('cancel', event => {
+    if ($('confirmDelete').disabled) event.preventDefault();
+  });
+  $('deleteNote').onclick = () => {
+    $('deleteStatus').textContent = '';
+    deleteDialog.showModal();
+  };
+  $('confirmDelete').onclick = async () => {
+    if (!editing) return;
+    $('confirmDelete').disabled = true;
+    $('confirmDelete').textContent = 'Apagando…';
+    $('cancelDelete').disabled = true;
+    try {
+      await post('note/delete', {id: editing.id});
+      deleteDialog.close();
+      resetNote();
+      $('noteStatus').textContent = 'Comentário apagado.';
+      comment.focus();
+    } catch (error) {
+      $('deleteStatus').textContent = error.message;
+    } finally {
+      $('confirmDelete').disabled = false;
+      $('confirmDelete').textContent = 'Apagar comentário';
+      $('cancelDelete').disabled = false;
+    }
+  };
+  bindForm('noteForm', async () => {
+    if (editing) await post('note', {id:editing.id, text:comment.value});
+    else {
+      if (!Number.isFinite(video.duration)) throw Error('Aguarde o vídeo carregar.');
+      const frame = draftFrame || currentFrame();
+      if (!frame) throw Error('Aguarde o quadro carregar.');
+      await post('note', {...frame, category:$('category').value, text:comment.value});
+    }
+    resetNote();
+  }, 'noteStatus');
+  function element(tag, value) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    return node;
+  }
+  function markSelectedNote() {
+    for (const button of document.querySelectorAll('button[data-jump-note]')) {
+      if (button.dataset.jumpNote === selectedNoteId) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    }
+  }
+  function goToNote(note, reveal = false) {
+    selectedNoteId = String(note.id);
+    markSelectedNote();
+    control(note.time_s, true);
+    if (reveal) {
+      const card = [...$('notes').children].find(item => item.dataset.noteId === selectedNoteId);
+      card?.scrollIntoView({block:'nearest'});
+    }
+  }
+  function renderMarkers() {
+    if (!Number.isFinite(video.duration) || video.duration <= 0) {
+      markerLane.replaceChildren();
+      return;
+    }
+    const focusedId = markerLane.contains(document.activeElement) ? document.activeElement.dataset.jumpNote : undefined;
+    const markers = (notes || []).filter(note =>
+      Number.isFinite(note.time_s) && note.time_s >= 0 && note.time_s <= video.duration
+    ).map(note => {
+      const marker = element('button', '');
+      marker.type = 'button';
+      marker.className = 'timeline-marker';
+      marker.style.left = 100 * note.time_s / video.duration + '%';
+      marker.dataset.jumpNote = note.id;
+      marker.title = note.timecode + ' · ' + note.category;
+      marker.setAttribute('aria-label', 'Ir ao comentário em ' + marker.title);
+      marker.onclick = () => goToNote(note, true);
+      return marker;
+    });
+    markerLane.replaceChildren(...markers);
+    positionMarkers();
+    if (focusedId) {
+      (markers.find(marker => marker.dataset.jumpNote === focusedId) || seek).focus({preventScroll:true});
+    }
+    markSelectedNote();
+  }
+  function positionMarkers() {
+    const width = markerLane.clientWidth;
+    const lastPosition = [-Infinity, -Infinity];
+    for (const marker of markerLane.children) {
+      const position = parseFloat(marker.style.left) * width / 100;
+      const row = position - lastPosition[0] >= 14 || lastPosition[0] <= lastPosition[1] ? 0 : 1;
+      marker.style.setProperty('--marker-top', row * 11 + 'px');
+      lastPosition[row] = position;
+    }
+  }
+  function editNote(note) {
+    editing = note;
+    draftFrame = undefined;
+    comment.value = note.comment;
+    $('composeTitle').textContent = 'Editar comentário';
+    $('markedTime').textContent = note.timecode;
+    showDraftFrame();
+    $('category').value = note.category;
+    $('category').disabled = true;
+    $('saveNote').textContent = 'Salvar edição';
+    $('cancel').hidden = false;
+    $('deleteNote').hidden = false;
+    comment.focus();
+  }
+  function renderNotes() {
+    $('noteCount').textContent = notes.length;
+    $('noteCount').setAttribute('aria-label', notes.length === 1 ? '1 comentário' : notes.length + ' comentários');
+    const list = $('notes');
+    const focused = document.activeElement;
+    const focusedItem = focused.closest('article[data-note-id]');
+    const focusIndex = focusedItem ? [...focusedItem.querySelectorAll('button')].indexOf(focused) : -1;
+    const scrollTop = list.scrollTop;
+    list.replaceChildren(...notes.map(note => {
+      const item = document.createElement('article');
+      item.className = 'note';
+      item.dataset.noteId = note.id;
+      const author = note.author || 'Autoria anterior';
+      const initials = author.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase('pt-BR');
+      const avatar = element('span', initials);
+      avatar.className = 'note-avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      const main = document.createElement('div');
+      main.className = 'note-main';
+      const meta = document.createElement('div');
+      meta.className = 'note-meta';
+      const name = element('strong', author);
+      name.className = 'note-author';
+      const category = element('span', note.category);
+      category.className = 'note-category';
+      meta.append(name, category);
+      const content = document.createElement('div');
+      content.className = 'note-content';
+      content.append(element('p', note.comment));
+      if (typeof note.snapshot_b64 === 'string' && note.snapshot_b64.startsWith('data:image/jpeg;base64,')) {
+        const thumbnail = element('button', '');
+        thumbnail.type = 'button';
+        thumbnail.className = 'thumb';
+        thumbnail.title = 'Abrir quadro em ' + note.timecode;
+        thumbnail.setAttribute('aria-label', thumbnail.title);
+        thumbnail.onclick = () => showFrame(note.snapshot_b64, note.timecode);
+        const img = new Image();
+        img.src = note.snapshot_b64;
+        img.alt = '';
+        img.loading = 'lazy';
+        thumbnail.append(img);
+        content.append(thumbnail);
+      }
+      const footer = document.createElement('div');
+      footer.className = 'note-footer';
+      const stamp = element('button', note.timecode);
+      stamp.className = 'stamp';
+      stamp.title = 'Ir para ' + note.timecode;
+      stamp.dataset.jumpNote = note.id;
+      stamp.onclick = () => goToNote(note);
+      const edit = element('button', 'Editar');
+      edit.className = 'small-action';
+      edit.onclick = () => editNote(note);
+      footer.append(stamp, edit);
+      main.append(meta, content, footer);
+      if (note.edited_by) {
+        const edited = element('small', 'Editado por ' + note.edited_by);
+        edited.className = 'note-edited';
+        main.append(edited);
+      }
+      item.append(avatar, main);
+      return item;
+    }));
+    if (!notes.length) {
+      const empty = element('p', 'Ainda não há comentários neste vídeo.');
+      empty.className = 'empty-notes';
+      list.append(empty);
+    }
+    list.scrollTop = scrollTop;
+    if (focusIndex >= 0) {
+      const replacement = [...list.children].find(item => item.dataset.noteId === focusedItem.dataset.noteId);
+      (replacement?.querySelectorAll('button')[focusIndex] || comment).focus({preventScroll:true});
+    }
+    renderMarkers();
+  }
+  $('copy').onclick = async () => {
+    try {
+      const lines = (notes || []).map(note => note.timecode + ' · ' + (note.author || 'Autoria anterior') +
+        ' · ' + note.category + ' — ' + note.comment);
+      await navigator.clipboard.writeText([videoName, ...lines].join('\n'));
+      $('noteStatus').textContent = 'Comentários copiados.';
+    } catch {
+      $('noteStatus').textContent = 'O navegador não permitiu copiar os comentários.';
+    }
+  };
+</script>
+</html>
